@@ -1,0 +1,185 @@
+
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Forbidden Word</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+:root{
+ --bg:#f6f7f9;
+ --card:#ffffff;
+ --text:#111;
+ --muted:#666;
+ --danger:#dc2626;
+}
+body{
+ margin:0;
+ font-family:system-ui;
+ background:var(--bg);
+ display:flex;
+ justify-content:center;
+}
+.app{ width:100%; max-width:960px; padding:24px; }
+.card{
+ background:var(--card);
+ border-radius:24px;
+ padding:24px;
+ box-shadow:0 10px 30px rgba(0,0,0,.06);
+ margin-bottom:24px;
+}
+.center{ text-align:center; }
+.grid{
+ display:grid;
+ grid-template-columns:repeat(auto-fill,150px);
+ gap:24px;
+ justify-content:center;
+}
+.player{
+ position:relative;
+ text-align:center;
+ animation:pop .4s ease;
+}
+.avatar{
+ width:96px;
+ height:96px;
+ border-radius:50%;
+ object-fit:cover;
+}
+.word{
+ position:absolute;
+ top:-28px;
+ left:50%;
+ transform:translateX(-50%);
+ background:var(--danger);
+ color:white;
+ padding:6px 12px;
+ border-radius:999px;
+ animation:fade .4s ease;
+ font-size:14px;
+}
+.btn{
+ padding:12px 18px;
+ border-radius:999px;
+ border:none;
+ background:#111;
+ color:#fff;
+ cursor:pointer;
+ margin:4px;
+}
+.btn.secondary{ background:#e5e7eb; color:#111; }
+input{
+ width:100%;
+ padding:12px 16px;
+ border-radius:16px;
+ border:1px solid #ddd;
+ margin-top:8px;
+}
+.preview{
+ width:80px;
+ height:80px;
+ border-radius:50%;
+ object-fit:cover;
+ margin:auto;
+ display:block;
+}
+@keyframes fade{
+ from{opacity:0; transform:translate(-50%,-10px);}
+ to{opacity:1;}
+}
+@keyframes pop{
+ from{transform:scale(.9); opacity:0;}
+ to{transform:scale(1); opacity:1;}
+}
+.hidden{ display:none; }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<div class="card center" id="home">
+  <h2>Forbidden Word</h2>
+  <img id="preview" class="preview" src="https://i.pravatar.cc/150">
+  <input id="name" placeholder="ชื่อผู้เล่น">
+  <input id="avatarUrl" placeholder="ลิงก์ Avatar">
+  <input type="file" id="avatarFile">
+  <div>
+    <button class="btn" onclick="openCreate()">สร้างห้อง</button>
+    <button class="btn secondary" onclick="openJoin()">เข้าร่วมห้อง</button>
+  </div>
+</div>
+
+<div class="card hidden center" id="create">
+  <h3>สร้างห้อง</h3>
+  <button class="btn" onclick="createRoom()">ยืนยัน</button>
+</div>
+
+<div class="card hidden center" id="join">
+  <h3>เข้าร่วมห้อง</h3>
+  <input id="room" placeholder="รหัสห้อง">
+  <button class="btn" onclick="joinRoom()">เข้าร่วม</button>
+</div>
+
+<div class="card hidden center" id="game">
+  <button class="btn" id="startBtn" onclick="startGame()">เริ่มเกม</button>
+  <div class="grid" id="players"></div>
+</div>
+
+</div>
+
+<script>
+const socket = io();
+let avatar="";
+let isHost=false;
+
+avatarFile.onchange=()=>{
+ const r=new FileReader();
+ r.onload=e=>{avatar=e.target.result;preview.src=avatar;}
+ r.readAsDataURL(avatarFile.files[0]);
+}
+avatarUrl.oninput=()=> preview.src=avatarUrl.value||preview.src;
+
+function getAvatar(){ return avatar||avatarUrl.value||preview.src; }
+
+function openCreate(){ home.classList.add("hidden"); create.classList.remove("hidden"); }
+function openJoin(){ home.classList.add("hidden"); join.classList.remove("hidden"); }
+
+function createRoom(){
+ socket.emit("createRoom",{name:name.value,avatar:getAvatar()});
+ create.classList.add("hidden"); game.classList.remove("hidden");
+}
+function joinRoom(){
+ socket.emit("joinRoom",{roomId:room.value,name:name.value,avatar:getAvatar()});
+ join.classList.add("hidden"); game.classList.remove("hidden");
+}
+
+socket.on("host",()=>{
+ isHost=true;
+ startBtn.style.display="inline-block";
+});
+
+function startGame(){ socket.emit("startGame"); }
+
+socket.on("gameStart", data=>{
+ startBtn.style.display = isHost ? "inline-block" : "none";
+ players.innerHTML = data.players.map(p=>`
+  <div class="player">
+    <img class="avatar" src="${p.avatar}">
+    <div>${p.name}</div>
+    ${isHost?`<button class="btn secondary" onclick="lose('${p.id}')">แพ้</button>`:""}
+  </div>
+ `).join("");
+});
+
+function lose(id){ socket.emit("losePlayer",id); }
+
+socket.on("playerLost",id=>{
+ document.querySelectorAll(".player").forEach(p=>{
+   if(p.innerHTML.includes(id)) p.style.opacity=.3;
+ });
+});
+</script>
+
+</body>
+</html>
